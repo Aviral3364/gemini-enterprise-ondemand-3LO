@@ -25,7 +25,6 @@ else
 fi
 
 ENDPOINT="${DISCOVERY_HOST}/v1alpha/projects/${GE_PROJECT_ID}/locations/${GE_LOCATION}/collections/default_collection/engines/${GE_APP_ID}/assistants/default_assistant/agents"
-ACCESS_TOKEN="$(gcloud auth print-access-token)"
 
 # Omit authorizationConfig intentionally: root-level authorizations force upfront OAuth before routing.
 PAYLOAD="$(
@@ -46,11 +45,41 @@ print(json.dumps({
 '
 )"
 
+post_agent() {
+  local token="$1"
+  local resp_file="$2"
+  curl -sS -o "${resp_file}" -w '%{http_code}' -X POST \
+    -H "Authorization: Bearer ${token}" \
+    -H "Content-Type: application/json" \
+    -H "X-Goog-User-Project: ${GE_PROJECT_ID}" \
+    "${ENDPOINT}" \
+    -d "${PAYLOAD}"
+}
+
 echo "==> Registering ADK agent in Gemini Enterprise App (${GE_PROJECT_ID}/${GE_LOCATION}/${GE_APP_ID})"
-curl -fsS -X POST \
-  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
-  -H "Content-Type: application/json" \
-  -H "X-Goog-User-Project: ${GE_PROJECT_ID}" \
-  "${ENDPOINT}" \
-  -d "${PAYLOAD}"
+RESP_FILE="$(mktemp)"
+trap 'rm -f "${RESP_FILE}"' EXIT
+
+TOKEN_SOURCE="gcloud"
+ACCESS_TOKEN="${ACCESS_TOKEN:-$(gcloud auth print-access-token 2>/dev/null || true)}"
+if [[ -z "${ACCESS_TOKEN}" ]]; then
+  TOKEN_SOURCE="adc"
+  ACCESS_TOKEN="$(gcloud auth application-default print-access-token)"
+fi
+
+HTTP_CODE="$(post_agent "${ACCESS_TOKEN}" "${RESP_FILE}")"
+# CBA/mTLS gcloud tokens can return 401/403 on REST curl; retry with ADC when available.
+if [[ "${TOKEN_SOURCE}" == "gcloud" && ( "${HTTP_CODE}" == "401" || "${HTTP_CODE}" == "403" ) ]]; then
+  ADC_TOKEN="$(gcloud auth application-default print-access-token 2>/dev/null || true)"
+  if [[ -n "${ADC_TOKEN}" ]]; then
+    echo "    Retrying with application-default credentials (HTTP ${HTTP_CODE} with gcloud token)..."
+    HTTP_CODE="$(post_agent "${ADC_TOKEN}" "${RESP_FILE}")"
+  fi
+fi
+
+cat "${RESP_FILE}"
 echo ""
+if [[ ! "${HTTP_CODE}" =~ ^2 ]]; then
+  echo "Error: Agent registration failed with HTTP ${HTTP_CODE}." >&2
+  exit 1
+fi

@@ -444,3 +444,12 @@ def test_build_agent_config_with_and_without_psc_and_proxy() -> None:
   }
   assert with_net["env_vars"]["HTTPS_PROXY"] == "http://10.0.0.10:3128"
   assert with_net["env_vars"]["NO_PROXY"] == deploy_agent_runtime.DEFAULT_NO_PROXY
+  assert "google-adk==2.15.1" in base["requirements"]
+  assert "google-cloud-aiplatform[agent_engines]==2.10.0" in base["requirements"]
+  assert "pydantic>=2.13.0,<3.0.0" in base["requirements"]
+  assert deploy_agent_runtime._format_spiffe_member("agents.global.org-1/r/1") == (
+      "principal://agents.global.org-1/r/1"
+  )
+  assert deploy_agent_runtime._format_spiffe_member("principal://agents.global.org-1/r/1") == (
+      "principal://agents.global.org-1/r/1"
+  )

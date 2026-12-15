@@ -50,12 +50,17 @@ for role in roles/discoveryengine.serviceAgent roles/aiplatform.user roles/agent
 done
 
 if [[ -n "${AGENT_SPIFFE_IDENTITY}" ]]; then
-  # Grants the deployed agent's SPIFFE principal permission to read vaulted user 3LO tokens.
-  echo "==> Granting roles/agentidentity.user to AGENT_SPIFFE_IDENTITY"
-  gcloud projects add-iam-policy-binding "${AGENT_PROJECT_ID}" \
-    --member="${AGENT_SPIFFE_IDENTITY}" \
-    --role="roles/agentidentity.user" \
-    --quiet
+  if [[ "${AGENT_SPIFFE_IDENTITY}" != principal://* ]]; then
+    AGENT_SPIFFE_IDENTITY="principal://${AGENT_SPIFFE_IDENTITY}"
+  fi
+  # Grants the deployed agent's SPIFFE principal Token Vault access and Gemini model invocation.
+  echo "==> Granting roles/agentidentity.user and roles/aiplatform.user to AGENT_SPIFFE_IDENTITY"
+  for role in roles/agentidentity.user roles/aiplatform.user; do
+    gcloud projects add-iam-policy-binding "${AGENT_PROJECT_ID}" \
+      --member="${AGENT_SPIFFE_IDENTITY}" \
+      --role="${role}" \
+      --quiet
+  done
 else
-  echo "Note: AGENT_SPIFFE_IDENTITY is unset. Re-run after deploy_agent_runtime.py prints effective_identity."
+  echo "Note: AGENT_SPIFFE_IDENTITY is unset. Wait ~60s for IAM propagation before deploying, then re-run with AGENT_SPIFFE_IDENTITY set."
 fi

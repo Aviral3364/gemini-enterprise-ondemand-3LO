@@ -29,14 +29,21 @@ from enterprise_router_agent.agent import root_agent
 DEFAULT_NO_PROXY = "googleapis.com,169.254.169.254,metadata.google.internal"
 
 PINNED_RUNTIME_REQUIREMENTS = [
-    "google-cloud-aiplatform[agent_engines]==2.7.0",
-    "google-adk==2.13.0",
+    "google-cloud-aiplatform[agent_engines]==2.10.0",
+    "google-adk==2.15.1",
     "google-cloud-agentidentitycredentials==0.1.2",
     "google-cloud-iamconnectorcredentials==0.1.2",
     "cloudpickle==3.1.2",
-    "pydantic==2.14.1",
+    "pydantic>=2.13.0,<3.0.0",
     "httpx==0.28.1",
 ]
+
+
+def _format_spiffe_member(effective_identity: str) -> str:
+    # Vertex AI may return effective_identity without the principal:// prefix required by IAM bindings.
+    if effective_identity.startswith("principal://"):
+        return effective_identity
+    return f"principal://{effective_identity}"
 
 
 def build_agent_config(
@@ -187,11 +194,13 @@ def deploy_agent_with_identity() -> None:
         remote_agent.api_resource.spec, "effective_identity", None
     )
     if effective_identity:
-        print(f"  Agent Identity (SPIFFE ID):     {effective_identity}")
-        print("\nNext Step (IAM Binding for Auth Manager Token Vault):")
+        spiffe_member = _format_spiffe_member(effective_identity)
+        print(f"  Agent Identity (SPIFFE ID):     {spiffe_member}")
+        print("\nNext Step (IAM Binding for Auth Manager Token Vault & Gemini):")
         print(
-            "  Grant roles/agentidentity.user to the SPIFFE ID above on your "
-            f"Auth Providers ({google_workspace_auth_provider}, {github_auth_provider})."
+            "  Grant roles/agentidentity.user and roles/aiplatform.user to the "
+            f"SPIFFE ID above on {project_id} "
+            f"(Auth Providers: {google_workspace_auth_provider}, {github_auth_provider})."
         )
 
 
