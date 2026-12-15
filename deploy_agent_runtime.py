@@ -1,25 +1,24 @@
-"""
-Step 1: Deploy `EnterpriseRouterAgent` to Vertex AI Agent Runtime with `AGENT_IDENTITY`.
+"""Deploy `EnterpriseRouterAgent` to Vertex AI Agent Runtime with `AGENT_IDENTITY`.
 
-Once deployed, the agent receives its own cryptographic SPIFFE Agent Identity:
+Provisions a cryptographic SPIFFE Agent Identity:
   principal://agents.global.org-{ORG_ID}.system.id.goog/resources/aiplatform/projects/{PROJECT_NUMBER}/locations/{LOCATION}/reasoningEngines/{ENGINE_ID}
 
-and automatically appears in Google Cloud Console -> Agent Registry, where you can
-attach the 3LO Auth Provider (`google-workspace-provider`) under the "Identity" tab.
+Optional PSC-I + egress proxy routing is enabled when `PSC_NETWORK_ATTACHMENT`
+and `HTTPS_PROXY` are set in `.env`.
 """
 
 import os
-import sys
 from pathlib import Path
+import sys
+from typing import Any
 
 from dotenv import load_dotenv
 
-# Ensure package imports resolve cleanly
 CURRENT_DIR = Path(__file__).resolve().parent
-REPO_ROOT = CURRENT_DIR.parent
 sys.path.insert(0, str(CURRENT_DIR))
 
-load_dotenv(REPO_ROOT / ".env")
+# Load .env before importing root_agent so GcpAuthProviderScheme names resolve GCP_PROJECT_ID.
+load_dotenv(CURRENT_DIR / ".env")
 
 import vertexai
 from vertexai import types
@@ -27,76 +26,148 @@ from vertexai.agent_engines import AdkApp
 
 from enterprise_router_agent.agent import root_agent
 
-PROJECT_ID = os.environ.get("GCP_PROJECT_ID", "customersprototype")
-LOCATION = os.environ.get("AUTH_PROVIDER_LOCATION", "us-central1")
-os.environ["GOOGLE_CLOUD_PROJECT"] = PROJECT_ID
-os.environ["GOOGLE_CLOUD_LOCATION"] = LOCATION
-os.environ["GOOGLE_CLOUD_QUOTA_PROJECT"] = PROJECT_ID
-STAGING_BUCKET = os.environ.get(
-    "AGENT_STAGING_BUCKET", f"gs://{PROJECT_ID}-agent-staging"
-)
-EXISTING_ENGINE_ID = os.environ.get("REASONING_ENGINE_ID", "9204924705641857024")
+DEFAULT_NO_PROXY = "googleapis.com,169.254.169.254,metadata.google.internal"
+
+PINNED_RUNTIME_REQUIREMENTS = [
+    "google-cloud-aiplatform[agent_engines]==2.7.0",
+    "google-adk==2.13.0",
+    "google-cloud-agentidentitycredentials==0.1.2",
+    "google-cloud-iamconnectorcredentials==0.1.2",
+    "cloudpickle==3.1.2",
+    "pydantic==2.14.1",
+    "httpx==0.28.1",
+]
+
+
+def build_agent_config(
+    *,
+    project_id: str,
+    auth_provider_location: str,
+    staging_bucket: str,
+    github_auth_provider: str = "github-provider",
+    google_workspace_auth_provider: str = "google-workspace-provider",
+    psc_network_attachment: str = "",
+    https_proxy: str = "",
+    no_proxy: str = DEFAULT_NO_PROXY,
+) -> dict[str, Any]:
+    """Builds the Vertex AI Agent Runtime config dict from environment values."""
+    env_vars: dict[str, str] = {
+        "GCP_PROJECT_ID": project_id,
+        "AUTH_PROVIDER_LOCATION": auth_provider_location,
+        "GOOGLE_WORKSPACE_AUTH_PROVIDER": google_workspace_auth_provider,
+        "GITHUB_AUTH_PROVIDER": github_auth_provider,
+    }
+    if https_proxy:
+        # Keep Google APIs on direct internal paths while external SaaS traffic exits via the PSC-I proxy.
+        env_vars["HTTPS_PROXY"] = https_proxy
+        env_vars["NO_PROXY"] = no_proxy or DEFAULT_NO_PROXY
+
+    agent_config: dict[str, Any] = {
+        "display_name": "enterprise-router-on-demand-3lo",
+        "description": (
+            "Single Root Agent with PolicySubAgent (no auth), "
+            "GitHubSubAgent (GitHub 3LO), and GoogleWorkspaceSubAgent (Google 3LO)"
+        ),
+        "identity_type": types.IdentityType.AGENT_IDENTITY,
+        "staging_bucket": staging_bucket,
+        "requirements": list(PINNED_RUNTIME_REQUIREMENTS),
+        "extra_packages": ["enterprise_router_agent"],
+        "env_vars": env_vars,
+    }
+    if psc_network_attachment:
+        agent_config["psc_interface_config"] = {
+            "network_attachment": psc_network_attachment,
+        }
+    return agent_config
 
 
 def deploy_agent_with_identity() -> None:
+    project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
+    if not project_id:
+        sys.exit("Error: GCP_PROJECT_ID must be set in .env or environment.")
+
+    location = (
+        os.environ.get("GCP_LOCATION", "").strip()
+        or os.environ.get("AUTH_PROVIDER_LOCATION", "").strip()
+        or "us-central1"
+    )
+    auth_provider_location = (
+        os.environ.get("AUTH_PROVIDER_LOCATION", "").strip() or location
+    )
+    staging_bucket = (
+        os.environ.get("STAGING_BUCKET", "").strip()
+        or os.environ.get("AGENT_STAGING_BUCKET", "").strip()
+        or f"gs://{project_id}-agent-staging"
+    )
+    existing_engine_id = (
+        os.environ.get("EXISTING_ENGINE_ID", "").strip()
+        or os.environ.get("REASONING_ENGINE_ID", "").strip()
+    )
+    psc_network_attachment = os.environ.get("PSC_NETWORK_ATTACHMENT", "").strip()
+    https_proxy = os.environ.get("HTTPS_PROXY", "").strip()
+    no_proxy = os.environ.get("NO_PROXY", DEFAULT_NO_PROXY).strip()
+    github_auth_provider = os.environ.get(
+        "GITHUB_AUTH_PROVIDER", "github-provider"
+    ).strip()
+    google_workspace_auth_provider = os.environ.get(
+        "GOOGLE_WORKSPACE_AUTH_PROVIDER", "google-workspace-provider"
+    ).strip()
+
+    # Bind SDK defaults to target project rather than ambient gcloud config.
+    os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
+    os.environ["GOOGLE_CLOUD_LOCATION"] = location
+    os.environ["GOOGLE_CLOUD_QUOTA_PROJECT"] = project_id
+
     print("==================================================================")
     print(" Deploying EnterpriseRouterAgent to Vertex AI Agent Runtime")
-    print(f" Project:  {PROJECT_ID}")
-    print(f" Location: {LOCATION}")
+    print(f" Project:  {project_id}")
+    print(f" Location: {location}")
     print(" Identity: AGENT_IDENTITY (SPIFFE principal)")
+    if psc_network_attachment:
+        print(f" PSC-I:    {psc_network_attachment}")
+    if https_proxy:
+        print(f" Proxy:    {https_proxy}")
     print("==================================================================")
 
-    # Initialize global Vertex AI config so AdkApp binds to PROJECT_ID (not gcloud default)
-    vertexai.init(project=PROJECT_ID, location=LOCATION, staging_bucket=STAGING_BUCKET)
+    vertexai.init(project=project_id, location=location, staging_bucket=staging_bucket)
 
-    # Initialize Vertex AI client with v1beta1 for Agent Identity support
+    # v1beta1 is required for AGENT_IDENTITY provisioning.
     client = vertexai.Client(
-        project=PROJECT_ID,
-        location=LOCATION,
+        project=project_id,
+        location=location,
         http_options=dict(api_version="v1beta1"),
     )
 
     adk_app = AdkApp(agent=root_agent, enable_tracing=True)
 
-    # Ensure GCS staging bucket exists
     from google.cloud import storage
 
-    bucket_name = STAGING_BUCKET.replace("gs://", "").strip("/")
-    storage_client = storage.Client(project=PROJECT_ID)
+    bucket_name = staging_bucket.replace("gs://", "").strip("/")
+    storage_client = storage.Client(project=project_id)
     bucket = storage_client.bucket(bucket_name)
     if not bucket.exists():
-        print(f"Creating staging bucket gs://{bucket_name} in {LOCATION}...")
-        storage_client.create_bucket(bucket, location=LOCATION)
+        print(f"Creating staging bucket gs://{bucket_name} in {location}...")
+        storage_client.create_bucket(bucket, location=location)
 
-    # Run from 03_adk_agent_oauth/ so extra_packages unpacks enterprise_router_agent at top level
+    # Package enterprise_router_agent from the repo root so imports resolve at top level.
     os.chdir(CURRENT_DIR)
 
-    agent_config = {
-        "display_name": "enterprise-router-on-demand-3lo",
-        "description": (
-            "Single Root Agent with PolicySubAgent (no auth), "
-            "GoogleWorkspaceSubAgent (Google 3LO), and SharePointSubAgent (SharePoint 3LO)"
-        ),
-        "identity_type": types.IdentityType.AGENT_IDENTITY,
-        "staging_bucket": STAGING_BUCKET,
-        "requirements": [
-            "google-cloud-aiplatform[agent_engines]==2.7.0",
-            "google-adk==2.13.0",
-            "google-cloud-agentidentitycredentials==0.1.2",
-            "google-cloud-iamconnectorcredentials==0.1.2",
-            "cloudpickle==3.1.2",
-            "pydantic==2.14.1",
-            "httpx==0.28.1",
-        ],
-        "extra_packages": ["enterprise_router_agent"],
-        "env_vars": {
-            "GCP_PROJECT_ID": PROJECT_ID,
-            "AUTH_PROVIDER_LOCATION": LOCATION,
-        },
-    }
+    agent_config = build_agent_config(
+        project_id=project_id,
+        auth_provider_location=auth_provider_location,
+        staging_bucket=staging_bucket,
+        github_auth_provider=github_auth_provider,
+        google_workspace_auth_provider=google_workspace_auth_provider,
+        psc_network_attachment=psc_network_attachment,
+        https_proxy=https_proxy,
+        no_proxy=no_proxy,
+    )
 
-    if EXISTING_ENGINE_ID:
-        engine_name = f"projects/{PROJECT_ID}/locations/{LOCATION}/reasoningEngines/{EXISTING_ENGINE_ID}"
+    if existing_engine_id:
+        engine_name = (
+            f"projects/{project_id}/locations/{location}"
+            f"/reasoningEngines/{existing_engine_id}"
+        )
         print(f"Updating existing Reasoning Engine in-place: {engine_name}")
         remote_agent = client.agent_engines.update(
             name=engine_name,
@@ -117,16 +188,11 @@ def deploy_agent_with_identity() -> None:
     )
     if effective_identity:
         print(f"  Agent Identity (SPIFFE ID):     {effective_identity}")
-
-    print("\nNext Step (Console UI):")
-    print(
-        f"  1. Open Agent Registry: https://console.cloud.google.com/agent-platform/agent-registry?project={PROJECT_ID}"
-    )
-    print(
-        "  2. Click 'enterprise-router-on-demand-3lo' -> 'Identity' tab -> '+ Add auth provider'"
-    )
-    print("  3. Provider 1: google-workspace-provider | Type: OAuth (3 legged)")
-    print("  4. Provider 2: sharepoint-provider       | Type: OAuth (3 legged)")
+        print("\nNext Step (IAM Binding for Auth Manager Token Vault):")
+        print(
+            "  Grant roles/agentidentity.user to the SPIFFE ID above on your "
+            f"Auth Providers ({google_workspace_auth_provider}, {github_auth_provider})."
+        )
 
 
 if __name__ == "__main__":
