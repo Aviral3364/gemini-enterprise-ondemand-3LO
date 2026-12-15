@@ -1,0 +1,32 @@
+[project]
+name = "digital-assistant-on-demand-3lo"
+version = "0.1.0"
+description = "Multi-agent Google ADK router with per-tool on-demand 3LO and PSC-I egress proxy support for Gemini Enterprise."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "google-cloud-aiplatform[agent_engines]==2.10.0",
+    "google-adk==2.15.1",
+    "google-cloud-agentidentitycredentials==0.1.2",
+    "google-cloud-iamconnectorcredentials==0.1.2",
+    "google-cloud-storage>=2.16.0",
+    "cloudpickle==3.1.2",
+    "pydantic>=2.13.0,<3.0.0",
+    "httpx==0.28.1",
+    "python-dotenv>=1.0.1",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8.0.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]

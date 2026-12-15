@@ -15,7 +15,7 @@ GE_PROJECT_ID="${GE_PROJECT_ID:-${GE_APP_PROJECT_ID:?Set GE_PROJECT_ID or GE_APP
 GE_LOCATION="${GE_LOCATION:-${GE_APP_LOCATION:-global}}"
 GE_APP_ID="${GE_APP_ID:?Set GE_APP_ID}"
 REASONING_ENGINE_RESOURCE="${REASONING_ENGINE_RESOURCE:?Set REASONING_ENGINE_RESOURCE (projects/.../reasoningEngines/...)}"
-AGENT_DISPLAY_NAME="${AGENT_DISPLAY_NAME:-Enterprise Router (On-Demand 3LO)}"
+AGENT_DISPLAY_NAME="${AGENT_DISPLAY_NAME:-Digital Assistant (On-Demand 3LO)}"
 AGENT_DESCRIPTION="${AGENT_DESCRIPTION:-Routes GitHub and Google Workspace requests with per-tool on-demand 3-legged OAuth.}"
 
 if [[ "${GE_LOCATION}" == "global" ]]; then

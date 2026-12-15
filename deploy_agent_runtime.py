@@ -1,4 +1,4 @@
-"""Deploy `EnterpriseRouterAgent` to Vertex AI Agent Runtime with `AGENT_IDENTITY`.
+"""Deploy `DigitalAssistant` to Agent Runtime with `AGENT_IDENTITY`.
 
 Provisions a cryptographic SPIFFE Agent Identity:
   principal://agents.global.org-{ORG_ID}.system.id.goog/resources/aiplatform/projects/{PROJECT_NUMBER}/locations/{LOCATION}/reasoningEngines/{ENGINE_ID}
@@ -24,13 +24,17 @@ import agentplatform
 from agentplatform import types
 from agentplatform.frameworks.adk import AdkApp
 
-from enterprise_router_agent.agent import root_agent
+from digital_assistant.agent import root_agent
+from digital_assistant.config import (
+    DEFAULT_GEMINI_LOCATION,
+    DEFAULT_GEMINI_MODEL,
+    DEFAULT_GITHUB_AUTH_PROVIDER,
+    DEFAULT_NO_PROXY,
+    DEFAULT_WORKSPACE_AUTH_PROVIDER,
+    load_settings,
+)
 
-DEFAULT_NO_PROXY = "googleapis.com,169.254.169.254,metadata.google.internal"
-DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview"
-DEFAULT_GEMINI_LOCATION = "global"
-
-PINNED_RUNTIME_REQUIREMENTS = [
+PINNED_RUNTIME_REQUIREMENTS: tuple[str, ...] = (
     "google-cloud-aiplatform[agent_engines]==2.10.0",
     "google-adk==2.15.1",
     "google-cloud-agentidentitycredentials==0.1.2",
@@ -38,7 +42,7 @@ PINNED_RUNTIME_REQUIREMENTS = [
     "cloudpickle==3.1.2",
     "pydantic>=2.13.0,<3.0.0",
     "httpx==0.28.1",
-]
+)
 
 
 def _format_spiffe_member(effective_identity: str) -> str:
@@ -53,8 +57,8 @@ def build_agent_config(
     project_id: str,
     auth_provider_location: str,
     staging_bucket: str,
-    github_auth_provider: str = "github-provider",
-    google_workspace_auth_provider: str = "google-workspace-provider",
+    github_auth_provider: str = DEFAULT_GITHUB_AUTH_PROVIDER,
+    google_workspace_auth_provider: str = DEFAULT_WORKSPACE_AUTH_PROVIDER,
     gemini_model: str = DEFAULT_GEMINI_MODEL,
     gemini_location: str = DEFAULT_GEMINI_LOCATION,
     psc_network_attachment: str = "",
@@ -76,7 +80,7 @@ def build_agent_config(
         env_vars["NO_PROXY"] = no_proxy or DEFAULT_NO_PROXY
 
     agent_config: dict[str, Any] = {
-        "display_name": "enterprise-router-on-demand-3lo",
+        "display_name": "DigitalAssistant",
         "description": (
             "Single Root Agent with GitHubSubAgent (GitHub 3LO) "
             "and GoogleWorkspaceSubAgent (Google 3LO)"
@@ -84,7 +88,7 @@ def build_agent_config(
         "identity_type": types.IdentityType.AGENT_IDENTITY,
         "staging_bucket": staging_bucket,
         "requirements": list(PINNED_RUNTIME_REQUIREMENTS),
-        "extra_packages": ["enterprise_router_agent"],
+        "extra_packages": ["digital_assistant"],
         "env_vars": env_vars,
     }
     if psc_network_attachment:
@@ -95,18 +99,16 @@ def build_agent_config(
 
 
 def deploy_agent_with_identity() -> None:
-    project_id = os.environ.get("GCP_PROJECT_ID", "").strip()
+    settings = load_settings()
+    project_id = settings.project_id
     if not project_id:
         sys.exit("Error: GCP_PROJECT_ID must be set in .env or environment.")
 
     location = (
         os.environ.get("GCP_LOCATION", "").strip()
-        or os.environ.get("AUTH_PROVIDER_LOCATION", "").strip()
-        or "us-central1"
+        or settings.auth_provider_location
     )
-    auth_provider_location = (
-        os.environ.get("AUTH_PROVIDER_LOCATION", "").strip() or location
-    )
+    auth_provider_location = settings.auth_provider_location
     staging_bucket = (
         os.environ.get("STAGING_BUCKET", "").strip()
         or os.environ.get("AGENT_STAGING_BUCKET", "").strip()
@@ -119,18 +121,10 @@ def deploy_agent_with_identity() -> None:
     psc_network_attachment = os.environ.get("PSC_NETWORK_ATTACHMENT", "").strip()
     https_proxy = os.environ.get("HTTPS_PROXY", "").strip()
     no_proxy = os.environ.get("NO_PROXY", DEFAULT_NO_PROXY).strip()
-    github_auth_provider = os.environ.get(
-        "GITHUB_AUTH_PROVIDER", "github-provider"
-    ).strip()
-    google_workspace_auth_provider = os.environ.get(
-        "GOOGLE_WORKSPACE_AUTH_PROVIDER", "google-workspace-provider"
-    ).strip()
-    gemini_model = (
-        os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
-    )
-    gemini_location = (
-        os.environ.get("GEMINI_LOCATION", "").strip() or DEFAULT_GEMINI_LOCATION
-    )
+    github_auth_provider = settings.github_auth_provider
+    google_workspace_auth_provider = settings.google_workspace_auth_provider
+    gemini_model = settings.gemini_model
+    gemini_location = settings.gemini_location
 
     # Bind SDK defaults to target project rather than ambient gcloud config.
     os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
@@ -138,7 +132,7 @@ def deploy_agent_with_identity() -> None:
     os.environ["GOOGLE_CLOUD_QUOTA_PROJECT"] = project_id
 
     print("==================================================================")
-    print(" Deploying EnterpriseRouterAgent to Vertex AI Agent Runtime")
+    print(" Deploying DigitalAssistant to Agent Runtime")
     print(f" Project:  {project_id}")
     print(f" Location: {location}")
     print(" Identity: AGENT_IDENTITY (SPIFFE principal)")
@@ -168,7 +162,7 @@ def deploy_agent_with_identity() -> None:
         print(f"Creating staging bucket gs://{bucket_name} in {location}...")
         storage_client.create_bucket(bucket, location=location)
 
-    # Package enterprise_router_agent from the repo root so imports resolve at top level.
+    # Package digital_assistant from the repo root so imports resolve at top level.
     os.chdir(CURRENT_DIR)
 
     agent_config = build_agent_config(

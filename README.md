@@ -2,7 +2,7 @@
 
 Multi-agent Google ADK router deployed to Vertex AI Agent Runtime (`AGENT_IDENTITY`) and registered in an out-of-the-box Gemini Enterprise App with **per-tool on-demand 3-legged OAuth (3LO)** and **PSC-I + single-subnet egress proxy networking**.
 
-> **Attribution:** Built as a minimal-diff extension on top of `03_adk_agent_oauth/` from Neeraj Agrawal's [gemini-enterprise-custom-ui-auth](https://github.com/MagnIeeT/gemini-enterprise-custom-ui-auth) repository and companion Google Developers Blog post, [How to handle user, connector, and agent auth in Gemini Enterprise with a custom UI](https://developers.googleblog.com/en/how-to-handle-user-connector-and-agent-auth-in-gemini-enterprise-with-a-custom-ui/). See [NOTICE](NOTICE) for full credit. For Custom UI integration (`:streamAssist` + `:validateUserAuthorization`), refer directly to Neeraj's repository.
+> **Attribution:** Built as a modular extension on top of Neeraj Agrawal's `EnterpriseRouterAgent` pattern (`03_adk_agent_oauth/`) from [gemini-enterprise-custom-ui-auth](https://github.com/MagnIeeT/gemini-enterprise-custom-ui-auth) and companion Google Developers Blog post, [How to handle user, connector, and agent auth in Gemini Enterprise with a custom UI](https://developers.googleblog.com/en/how-to-handle-user-connector-and-agent-auth-in-gemini-enterprise-with-a-custom-ui/). See [NOTICE](NOTICE) for full credit. For Custom UI integration (`:streamAssist` + `:validateUserAuthorization`), refer directly to Neeraj's repository.
 
 ---
 
@@ -14,7 +14,7 @@ Multi-agent Google ADK router deployed to Vertex AI Agent Runtime (`AGENT_IDENTI
 
 | Component | Design Choice | Why |
 | :--- | :--- | :--- |
-| **Root Router** (`EnterpriseRouterAgent`) | ADK `sub_agents` (`transfer_to_agent`) | `AgentTool` swallows `adk_request_credential` interrupts; `sub_agents` bubbles them up to Gemini Enterprise. |
+| **Root Router** (`DigitalAssistant`) | ADK `sub_agents` (`transfer_to_agent`) | `AgentTool` swallows `adk_request_credential` interrupts; `sub_agents` bubbles them up to Gemini Enterprise. |
 | **Gemini Enterprise Registration** | Zero static root `authorizationConfig` | Root authorizations force upfront OAuth for every tool before routing. Omitting them triggers consent only for the invoked sub-agent's provider. |
 | **Tools** (`GcpAuthenticatedFunctionTool`) | Wraps `AuthenticatedFunctionTool` + `GcpAuthProviderScheme` | Re-registers `GcpAuthProvider()` on deserialized Agent Runtime workers and strips `credential` from LLM tool schemas. |
 | **Identity** (`AGENT_IDENTITY`) | Cryptographic SPIFFE principal | Grants the deployed agent scoped access (`roles/agentidentity.user`) to Google Cloud Auth Manager Token Vault without static service account keys. |
@@ -45,19 +45,32 @@ Multi-agent Google ADK router deployed to Vertex AI Agent Runtime (`AGENT_IDENTI
 .
 ├── NOTICE                                  # Upstream attribution to Neeraj Agrawal
 ├── .env.example                            # Parameterized environment template (no secrets)
+├── pyproject.toml                          # Package metadata, pytest, and ruff configuration
 ├── requirements.txt                        # Pinned ADK / Agent Runtime dependencies + pytest
-├── deploy_agent_runtime.py                 # Deploys EnterpriseRouterAgent with AGENT_IDENTITY + PSC-I
-├── enterprise_router_agent/
-│   ├── __init__.py
-│   ├── agent.py                            # EnterpriseRouterAgent -> GitHubSubAgent + GoogleWorkspaceSubAgent
-│   └── tools.py                            # GcpAuthenticatedFunctionTool + GitHub & Workspace REST tools
+├── deploy_agent_runtime.py                 # Deploys DigitalAssistant with AGENT_IDENTITY + PSC-I
+├── digital_assistant/
+│   ├── __init__.py                         # Exports root_agent
+│   ├── config.py                           # Frozen AgentSettings dataclass and global Gemini model factory
+│   ├── auth.py                             # GcpAuthenticatedFunctionTool, token extraction, proxy-aware HTTP
+│   ├── agent.py                            # DigitalAssistant wiring GitHub + Workspace sub_agents
+│   ├── tools/
+│   │   ├── __init__.py                     # Re-exports wrapped 3LO tool instances and scopes
+│   │   ├── github_tools.py                 # GitHub REST tools (repos, commits, issues)
+│   │   └── workspace_tools.py              # Google Workspace tools (userinfo, Calendar, Drive, Gmail)
+│   └── sub_agents/
+│       ├── __init__.py                     # Exports GitHubSubAgent and GoogleWorkspaceSubAgent
+│       ├── github_agent.py                 # GitHubSubAgent definition
+│       └── workspace_agent.py              # GoogleWorkspaceSubAgent definition
 ├── infra/
 │   ├── setup_network.sh                    # APIs, VPC, subnet, Network Attachment, NAT, Squid proxy, bucket
 │   ├── grant_iam.sh                        # Vertex AI SA, cross-project GE SA, and SPIFFE AGENT_IDENTITY IAM
 │   ├── setup_auth_providers.sh             # Auth Manager 3LO providers (defaultContinueUri -> GE validateUserId)
 │   └── register_ge_agent.sh                # Registers ADK agent in Gemini Enterprise (zero static root auth)
 ├── tests/
-│   └── test_tools.py                       # Mocked httpx, proxy routing, schema, and deploy config unit tests
+│   ├── test_auth.py                        # Settings, token extraction, worker re-registration, proxy routing
+│   ├── test_github_tools.py                # Mocked GitHub tool and error-handling tests
+│   ├── test_workspace_tools.py             # Mocked Calendar, Drive, Gmail, and userinfo tool tests
+│   └── test_agent_wiring.py                # Sub-agent routing, global Gemini cloudpickle, and deploy config
 └── docs/diagrams/                          # Publication-grade Vector SVGs + 4K PNGs
 ```
 
@@ -74,7 +87,7 @@ pip install -r requirements.txt
 cp .env.example .env
 # Fill in your project IDs, project numbers, and Gemini Enterprise App ID in .env
 
-python3 -m pytest -v tests/test_tools.py
+python3 -m pytest -v
 ```
 
 ### 2. Provision Network, Proxy & IAM
@@ -114,7 +127,7 @@ bash infra/register_ge_agent.sh
 
 ## 3-Turn Demo in Gemini Enterprise
 
-Open your Gemini Enterprise App and select **Enterprise Router (On-Demand 3LO)**:
+Open your Gemini Enterprise App and select **Digital Assistant (On-Demand 3LO)**:
 
 1. **Turn 1 — GitHub only:**
    > *"List my 5 most recently updated GitHub repositories."*
