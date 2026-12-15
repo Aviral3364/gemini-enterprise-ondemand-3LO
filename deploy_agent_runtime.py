@@ -20,9 +20,9 @@ sys.path.insert(0, str(CURRENT_DIR))
 # Load .env before importing root_agent so GcpAuthProviderScheme names resolve GCP_PROJECT_ID.
 load_dotenv(CURRENT_DIR / ".env")
 
-import vertexai
-from vertexai import types
-from vertexai.agent_engines import AdkApp
+import agentplatform
+from agentplatform import types
+from agentplatform.frameworks.adk import AdkApp
 
 from enterprise_router_agent.agent import root_agent
 
@@ -136,10 +136,10 @@ def deploy_agent_with_identity() -> None:
         print(f" Proxy:    {https_proxy}")
     print("==================================================================")
 
-    vertexai.init(project=project_id, location=location, staging_bucket=staging_bucket)
+    agentplatform.init(project=project_id, location=location, staging_bucket=staging_bucket)
 
     # v1beta1 is required for AGENT_IDENTITY provisioning.
-    client = vertexai.Client(
+    client = agentplatform.Client(
         project=project_id,
         location=location,
         http_options=dict(api_version="v1beta1"),
@@ -176,13 +176,13 @@ def deploy_agent_with_identity() -> None:
             f"/reasoningEngines/{existing_engine_id}"
         )
         print(f"Updating existing Reasoning Engine in-place: {engine_name}")
-        remote_agent = client.agent_engines.update(
+        remote_agent = client.runtimes.update(
             name=engine_name,
             agent=adk_app,
             config=agent_config,
         )
     else:
-        remote_agent = client.agent_engines.create(
+        remote_agent = client.runtimes.create(
             agent=adk_app,
             config=agent_config,
         )

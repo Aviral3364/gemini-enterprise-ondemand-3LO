@@ -453,3 +453,9 @@ def test_build_agent_config_with_and_without_psc_and_proxy() -> None:
   assert deploy_agent_runtime._format_spiffe_member("principal://agents.global.org-1/r/1") == (
       "principal://agents.global.org-1/r/1"
   )
+  # Verify config validates cleanly against agentplatform's AgentRuntimeConfig schema.
+  validated = deploy_agent_runtime.types.AgentRuntimeConfig.model_validate(with_net)
+  assert validated.psc_interface_config is not None
+  assert validated.psc_interface_config.network_attachment == (
+      "projects/sample-project/regions/us-central1/networkAttachments/na-1"
+  )
