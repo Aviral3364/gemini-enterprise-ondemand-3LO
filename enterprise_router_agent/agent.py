@@ -5,7 +5,6 @@ from google.genai import types
 
 from .tools import (
     create_calendar_event_tool,
-    get_company_sla_policy,
     google_user_info_tool,
     list_my_repos_tool,
     list_repo_commits_tool,
@@ -13,18 +12,6 @@ from .tools import (
     list_upcoming_events_tool,
     search_drive_files_tool,
     search_emails_tool,
-)
-
-policy_sub_agent = LlmAgent(
-    name="PolicySubAgent",
-    model="gemini-2.5-flash",
-    description="Answers internal company SLA and HR policy questions (no auth required).",
-    instruction=(
-        "You are the Enterprise Policy Specialist. Use `get_company_sla_policy` "
-        "to answer questions about Grid Operations SLAs, HR leave policies, or IT SLAs."
-    ),
-    generate_content_config=types.GenerateContentConfig(temperature=0.0),
-    tools=[get_company_sla_policy],
 )
 
 google_sub_agent = LlmAgent(
@@ -70,17 +57,15 @@ github_sub_agent = LlmAgent(
 root_agent = LlmAgent(
     name="EnterpriseRouterAgent",
     model="gemini-2.5-flash",
-    description="Routes queries to PolicySubAgent, GitHubSubAgent, or GoogleWorkspaceSubAgent.",
+    description="Routes queries to GitHubSubAgent or GoogleWorkspaceSubAgent.",
     instruction=(
         "You are the Enterprise Router Agent.\n"
-        "1. Route internal company SLA, Grid Operations, HR, or IT policy questions "
-        "to `PolicySubAgent`.\n"
-        "2. Route questions about GitHub repositories, commits, or issues "
+        "1. Route questions about GitHub repositories, commits, or issues "
         "to `GitHubSubAgent`.\n"
-        "3. Route questions about the user's Google profile, Calendar events, "
+        "2. Route questions about the user's Google profile, Calendar events, "
         "Google Drive files, or Gmail messages to `GoogleWorkspaceSubAgent`."
     ),
     generate_content_config=types.GenerateContentConfig(temperature=0.0),
     # Use sub_agents (transfer_to_agent), not AgentTool: AgentTool swallows adk_request_credential events and breaks on-demand 3LO consent.
-    sub_agents=[policy_sub_agent, github_sub_agent, google_sub_agent],
+    sub_agents=[github_sub_agent, google_sub_agent],
 )

@@ -1,4 +1,4 @@
-"""Tools for PolicySubAgent (no auth), GitHubSubAgent (3LO), and GoogleWorkspaceSubAgent (3LO).
+"""Tools for GitHubSubAgent (3LO) and GoogleWorkspaceSubAgent (3LO).
 
 Uses ADK's `AuthenticatedFunctionTool` + `GcpAuthProvider` + `GcpAuthProviderScheme`
 so unauthorized 3LO calls emit `adk_request_credential` and Gemini Enterprise triggers
@@ -128,33 +128,6 @@ def _request_json(
         "status": "ERROR",
         "message": str(exc),
     }
-
-
-def get_company_sla_policy(topic: str) -> dict[str, Any]:
-  """Looks up internal company SLA and HR policies (no authentication required).
-
-  Args:
-      topic: Policy topic to query (e.g., 'grid operations', 'leave', 'incident sla').
-  """
-  policies = {
-      "grid_operations": (
-          "Grid Operations SLA Policy (POL-GRID-01): Critical P1 substation "
-          "outages require <15 min acknowledgment and <2 hour restoration."
-      ),
-      "leave": (
-          "Annual Leave Policy (POL-HR-04): Employees receive 24 paid leave days "
-          "and 12 sick leave days per calendar year."
-      ),
-      "incident_sla": (
-          "IT Incident SLA (POL-IT-02): Severity-1 tickets must be triaged within "
-          "15 minutes; Severity-2 within 2 hours."
-      ),
-  }
-  return {
-      "status": "SUCCESS",
-      "requested_topic": topic,
-      "policies": policies,
-  }
 
 
 def get_google_user_info(

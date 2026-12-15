@@ -60,15 +60,6 @@ def test_extract_access_token_variants() -> None:
   assert tools_module._extract_access_token(empty_oauth) == ""
 
 
-def test_get_company_sla_policy_no_auth() -> None:
-  res = tools_module.get_company_sla_policy("grid_operations")
-  assert res["status"] == "SUCCESS"
-  assert res["requested_topic"] == "grid_operations"
-  assert "grid_operations" in res["policies"]
-  assert "leave" in res["policies"]
-  assert "incident_sla" in res["policies"]
-
-
 def test_get_google_user_info_success_and_pending(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -320,14 +311,13 @@ def test_router_sub_agent_structure_and_auth_schemes() -> None:
   assert root.name == "EnterpriseRouterAgent"
   assert not any(isinstance(t, AgentTool) for t in root.tools)
 
+  assert len(root.sub_agents) == 2
   sub_agents = {sa.name: sa for sa in root.sub_agents}
   assert set(sub_agents.keys()) == {
-      "PolicySubAgent",
       "GitHubSubAgent",
       "GoogleWorkspaceSubAgent",
   }
 
-  assert len(sub_agents["PolicySubAgent"].tools) == 1
   assert len(sub_agents["GitHubSubAgent"].tools) == 3
   assert len(sub_agents["GoogleWorkspaceSubAgent"].tools) == 5
 

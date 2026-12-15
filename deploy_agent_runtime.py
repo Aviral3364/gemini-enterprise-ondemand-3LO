@@ -65,8 +65,8 @@ def build_agent_config(
     agent_config: dict[str, Any] = {
         "display_name": "enterprise-router-on-demand-3lo",
         "description": (
-            "Single Root Agent with PolicySubAgent (no auth), "
-            "GitHubSubAgent (GitHub 3LO), and GoogleWorkspaceSubAgent (Google 3LO)"
+            "Single Root Agent with GitHubSubAgent (GitHub 3LO) "
+            "and GoogleWorkspaceSubAgent (Google 3LO)"
         ),
         "identity_type": types.IdentityType.AGENT_IDENTITY,
         "staging_bucket": staging_bucket,
