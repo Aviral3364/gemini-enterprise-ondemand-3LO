@@ -1,0 +1,27 @@
+# Environment & secrets
+.env
+*.env
+.env.*
+!.env.example
+*client_secret*.json
+*credentials*.json
+*.pem
+*.key
+
+# Python environments & caches
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/

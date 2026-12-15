@@ -1,0 +1,16 @@
+NOTICE
+
+This repository builds upon and extends the `03_adk_agent_oauth/` baseline created by Neeraj Agrawal.
+
+Upstream Reference Repository:
+  https://github.com/MagnIeeT/gemini-enterprise-custom-ui-auth
+  (Baseline commit: 71d38dc, directory: `03_adk_agent_oauth/`)
+
+Companion Blog Post:
+  "How to handle user, connector, and agent auth in Gemini Enterprise with a custom UI"
+  by Neeraj Agrawal
+  https://developers.googleblog.com/en/how-to-handle-user-connector-and-agent-auth-in-gemini-enterprise-with-a-custom-ui/
+
+Credit and attribution for the original `EnterpriseRouterAgent` scaffolding,
+`GcpAuthenticatedFunctionTool` worker registration pattern, and Agent Runtime
+deployment baseline belong to Neeraj Agrawal.
