@@ -24,6 +24,9 @@ def test_router_sub_agent_structure_and_auth_schemes() -> None:
   router = build_root_agent(settings)
   assert router.name == "DigitalAssistant"
   assert not any(isinstance(tool, AgentTool) for tool in router.tools)
+  assert isinstance(router.instruction, str)
+  assert "politely decline directly without transferring to any sub-agent" in router.instruction
+  assert "ONLY handle requests related to GitHub" in router.instruction
 
   assert len(router.sub_agents) == 2
   sub_agents = {sub.name: sub for sub in router.sub_agents}

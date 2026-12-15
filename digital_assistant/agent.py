@@ -18,12 +18,20 @@ def build_root_agent(settings: AgentSettings | None = None) -> LlmAgent:
       name="DigitalAssistant",
       model=model,
       description="Routes queries to GitHubSubAgent or GoogleWorkspaceSubAgent.",
+      # Refuse out-of-scope prompts at the root to prevent unnecessary sub-agent transfers and stray 3LO prompts.
       instruction=(
-          "You are the Digital Assistant.\n"
+          "You are the Digital Assistant. You ONLY handle requests related to "
+          "GitHub (repositories, commits, issues) and Google Workspace "
+          "(user profile, Google Calendar events, Google Drive files, Gmail messages).\n"
           "1. Route questions about GitHub repositories, commits, or issues "
           "to `GitHubSubAgent`.\n"
           "2. Route questions about the user's Google profile, Calendar events, "
-          "Google Drive files, or Gmail messages to `GoogleWorkspaceSubAgent`."
+          "Google Drive files, or Gmail messages to `GoogleWorkspaceSubAgent`.\n"
+          "3. For any request outside GitHub or Google Workspace (such as general "
+          "trivia, coding help, weather, or unrelated tools), politely decline "
+          "directly without transferring to any sub-agent, and briefly explain "
+          "that you can only assist with GitHub (repos, commits, issues) and "
+          "Google Workspace (profile, Calendar, Drive, Gmail)."
       ),
       generate_content_config=types.GenerateContentConfig(temperature=0.0),
       # Use sub_agents (transfer_to_agent), not AgentTool: AgentTool swallows adk_request_credential events and breaks on-demand 3LO consent.
