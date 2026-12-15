@@ -250,24 +250,28 @@ def create_calendar_event(
 
 def search_drive_files(
     credential: AuthCredential | None,
-    query: str,
+    query: str = "",
     max_results: int = 5,
 ) -> dict[str, Any]:
-  """Searches the user's Google Drive files by name or content via on-demand 3LO.
+  """Searches or lists the user's Google Drive files via on-demand 3LO.
 
   Args:
-      query: Search term to match file names or text contents.
+      query: Optional search term to match file names or text contents (empty lists recent files).
       max_results: Maximum number of matching files to return.
   """
   access_token = _extract_access_token(credential)
   if not access_token:
     return _pending_oauth(GOOGLE_WORKSPACE_AUTH_PROVIDER)
 
-  escaped = query.replace("\\", "\\\\").replace("'", "\\'")
-  drive_q = (
-      f"(name contains '{escaped}' or fullText contains '{escaped}') "
-      "and trashed = false"
-  )
+  stripped = query.strip()
+  if stripped:
+    escaped = stripped.replace("\\", "\\\\").replace("'", "\\'")
+    drive_q = (
+        f"(name contains '{escaped}' or fullText contains '{escaped}') "
+        "and trashed = false"
+    )
+  else:
+    drive_q = "trashed = false"
   with _http_client() as client:
     data, err = _request_json(
         client,
@@ -291,13 +295,13 @@ def search_drive_files(
 
 def search_emails(
     credential: AuthCredential | None,
-    query: str,
+    query: str = "",
     max_results: int = 5,
 ) -> dict[str, Any]:
-  """Searches the user's Gmail messages and returns headers and snippets via on-demand 3LO.
+  """Searches or lists the user's Gmail messages and returns headers and snippets via on-demand 3LO.
 
   Args:
-      query: Gmail search query (e.g. 'from:alerts@example.com' or 'deployment').
+      query: Optional Gmail search query (e.g. 'from:alerts@example.com'); empty lists recent messages.
       max_results: Maximum number of messages to fetch.
   """
   access_token = _extract_access_token(credential)
@@ -305,13 +309,16 @@ def search_emails(
     return _pending_oauth(GOOGLE_WORKSPACE_AUTH_PROVIDER)
 
   headers = {"Authorization": f"Bearer {access_token}"}
+  list_params: dict[str, Any] = {"maxResults": max_results}
+  if query.strip():
+    list_params["q"] = query.strip()
   with _http_client() as client:
     list_data, err = _request_json(
         client,
         "GET",
         "https://gmail.googleapis.com/gmail/v1/users/me/messages",
         headers=headers,
-        params={"q": query, "maxResults": max_results},
+        params=list_params,
     )
     if err:
       return err

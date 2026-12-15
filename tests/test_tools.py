@@ -7,6 +7,8 @@ from types import SimpleNamespace
 from typing import Any
 from urllib.parse import parse_qs
 
+import cloudpickle
+
 from google.adk.auth.auth_credential import (
     AuthCredential,
     AuthCredentialTypes,
@@ -175,6 +177,16 @@ def test_search_drive_files(monkeypatch: pytest.MonkeyPatch) -> None:
   assert res["status"] == "SUCCESS"
   assert res["files"][0]["id"] == "file-1"
 
+  def list_handler(request: httpx.Request) -> httpx.Response:
+    qs = parse_qs(request.url.query.decode())
+    assert qs["q"] == ["trashed = false"]
+    return httpx.Response(200, json={"files": []})
+
+  _patch_httpx(monkeypatch, list_handler)
+  empty_res = tools_module.search_drive_files(_http_cred("drv-tok"))
+  assert empty_res["status"] == "SUCCESS"
+  assert empty_res["files"] == []
+
 
 def test_search_emails(monkeypatch: pytest.MonkeyPatch) -> None:
   assert tools_module.search_emails(None, "incident")["status"] == "PENDING_USER_OAUTH"
@@ -210,6 +222,16 @@ def test_search_emails(monkeypatch: pytest.MonkeyPatch) -> None:
       "date": "Mon, 1 Jun 2026 10:00:00 +0000",
       "snippet": "Deployment succeeded",
   }]
+
+  def default_list_handler(request: httpx.Request) -> httpx.Response:
+    assert request.url.path == "/gmail/v1/users/me/messages"
+    qs = parse_qs(request.url.query.decode())
+    assert "q" not in qs
+    return httpx.Response(200, json={"messages": []})
+
+  _patch_httpx(monkeypatch, default_list_handler)
+  default_res = tools_module.search_emails(_http_cred("mail-tok"))
+  assert default_res == {"status": "SUCCESS", "query": "", "messages": []}
 
 
 def test_list_my_repos(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -421,6 +443,24 @@ def test_blank_env_vars_fall_back_to_gcp_location_and_defaults(
     importlib.reload(tools_module)
 
 
+def test_gemini_model_global_override_and_cloudpickle(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+  monkeypatch.setenv("GOOGLE_CLOUD_PROJECT", "demo-proj")
+  monkeypatch.setenv("GOOGLE_CLOUD_LOCATION", "us-central1")
+  model = agent_module.MODEL
+  assert model.model == "gemini-3-flash-preview"
+  assert model.client_kwargs == {"vertexai": True, "location": "global"}
+
+  unpickled_model = cloudpickle.loads(cloudpickle.dumps(model))
+  assert unpickled_model.api_client._api_client.location == "global"
+  assert unpickled_model.api_client._api_client.vertexai is True
+
+  app = deploy_agent_runtime.AdkApp(agent=agent_module.root_agent, enable_tracing=True)
+  unpickled_app = cloudpickle.loads(cloudpickle.dumps(app))
+  assert unpickled_app._tmpl_attrs["agent"].name == "EnterpriseRouterAgent"
+
+
 def test_build_agent_config_with_and_without_psc_and_proxy() -> None:
   base = deploy_agent_runtime.build_agent_config(
       project_id="sample-project",
@@ -431,6 +471,8 @@ def test_build_agent_config_with_and_without_psc_and_proxy() -> None:
   assert "HTTPS_PROXY" not in base["env_vars"]
   assert "NO_PROXY" not in base["env_vars"]
   assert base["env_vars"]["GCP_PROJECT_ID"] == "sample-project"
+  assert base["env_vars"]["GEMINI_MODEL"] == "gemini-3-flash-preview"
+  assert base["env_vars"]["GEMINI_LOCATION"] == "global"
 
   with_net = deploy_agent_runtime.build_agent_config(
       project_id="sample-project",

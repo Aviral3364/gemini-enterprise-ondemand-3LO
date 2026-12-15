@@ -27,6 +27,8 @@ from agentplatform.frameworks.adk import AdkApp
 from enterprise_router_agent.agent import root_agent
 
 DEFAULT_NO_PROXY = "googleapis.com,169.254.169.254,metadata.google.internal"
+DEFAULT_GEMINI_MODEL = "gemini-3-flash-preview"
+DEFAULT_GEMINI_LOCATION = "global"
 
 PINNED_RUNTIME_REQUIREMENTS = [
     "google-cloud-aiplatform[agent_engines]==2.10.0",
@@ -53,6 +55,8 @@ def build_agent_config(
     staging_bucket: str,
     github_auth_provider: str = "github-provider",
     google_workspace_auth_provider: str = "google-workspace-provider",
+    gemini_model: str = DEFAULT_GEMINI_MODEL,
+    gemini_location: str = DEFAULT_GEMINI_LOCATION,
     psc_network_attachment: str = "",
     https_proxy: str = "",
     no_proxy: str = DEFAULT_NO_PROXY,
@@ -63,6 +67,8 @@ def build_agent_config(
         "AUTH_PROVIDER_LOCATION": auth_provider_location,
         "GOOGLE_WORKSPACE_AUTH_PROVIDER": google_workspace_auth_provider,
         "GITHUB_AUTH_PROVIDER": github_auth_provider,
+        "GEMINI_MODEL": gemini_model or DEFAULT_GEMINI_MODEL,
+        "GEMINI_LOCATION": gemini_location or DEFAULT_GEMINI_LOCATION,
     }
     if https_proxy:
         # Keep Google APIs on direct internal paths while external SaaS traffic exits via the PSC-I proxy.
@@ -119,6 +125,12 @@ def deploy_agent_with_identity() -> None:
     google_workspace_auth_provider = os.environ.get(
         "GOOGLE_WORKSPACE_AUTH_PROVIDER", "google-workspace-provider"
     ).strip()
+    gemini_model = (
+        os.environ.get("GEMINI_MODEL", "").strip() or DEFAULT_GEMINI_MODEL
+    )
+    gemini_location = (
+        os.environ.get("GEMINI_LOCATION", "").strip() or DEFAULT_GEMINI_LOCATION
+    )
 
     # Bind SDK defaults to target project rather than ambient gcloud config.
     os.environ["GOOGLE_CLOUD_PROJECT"] = project_id
@@ -165,6 +177,8 @@ def deploy_agent_with_identity() -> None:
         staging_bucket=staging_bucket,
         github_auth_provider=github_auth_provider,
         google_workspace_auth_provider=google_workspace_auth_provider,
+        gemini_model=gemini_model,
+        gemini_location=gemini_location,
         psc_network_attachment=psc_network_attachment,
         https_proxy=https_proxy,
         no_proxy=no_proxy,

@@ -1,6 +1,9 @@
 """Enterprise Router Agent definition (routing and sub-agent wiring)."""
 
+import os
+
 from google.adk.agents.llm_agent import LlmAgent
+from google.adk.models import Gemini
 from google.genai import types
 
 from .tools import (
@@ -14,9 +17,18 @@ from .tools import (
     search_emails_tool,
 )
 
+# Override regional Agent Runtime location so Gemini 3 preview models route to the global endpoint.
+MODEL = Gemini(
+    model=os.environ.get("GEMINI_MODEL", "").strip() or "gemini-3-flash-preview",
+    client_kwargs={
+        "vertexai": True,
+        "location": os.environ.get("GEMINI_LOCATION", "").strip() or "global",
+    },
+)
+
 google_sub_agent = LlmAgent(
     name="GoogleWorkspaceSubAgent",
-    model="gemini-2.5-flash",
+    model=MODEL,
     description=(
         "Accesses the user's Google profile, Calendar events, Drive files, "
         "and Gmail messages using on-demand Google 3LO."
@@ -38,7 +50,7 @@ google_sub_agent = LlmAgent(
 
 github_sub_agent = LlmAgent(
     name="GitHubSubAgent",
-    model="gemini-2.5-flash",
+    model=MODEL,
     description=(
         "Lists the user's GitHub repositories, commits, and issues using on-demand GitHub 3LO."
     ),
@@ -56,7 +68,7 @@ github_sub_agent = LlmAgent(
 
 root_agent = LlmAgent(
     name="EnterpriseRouterAgent",
-    model="gemini-2.5-flash",
+    model=MODEL,
     description="Routes queries to GitHubSubAgent or GoogleWorkspaceSubAgent.",
     instruction=(
         "You are the Enterprise Router Agent.\n"
