@@ -33,7 +33,7 @@ Multi-agent Google ADK router deployed to Vertex AI Agent Runtime (`AGENT_IDENTI
 ![Secure Single-Subnet Network & Cloud Topology](docs/diagrams/02_network_and_cloud_topology.png)
 
 - **PSC-I (`psc_interface_config`):** Connects the Google-managed Agent Runtime directly to a consumer Network Attachment (`ACCEPT_MANUAL`) inside a single private subnet (`--enable-private-ip-google-access`, zero public IPs).
-- **FQDN Allowlist Proxy:** `vm-egress-proxy` (internal-only Shielded Debian VM running Squid on TCP `3128`) permits HTTPS `CONNECT` exclusively to `api.github.com` and denies everything else (`fw-deny-all-egress` priority `65534`).
+- **FQDN Allowlist Proxy:** `vm-egress-proxy` (internal-only Shielded Debian VM running Squid on TCP `3128`) permits HTTPS `CONNECT` exclusively to `api.github.com`; `fw-allow-psc-egress-to-proxy` allows untagged PSC Interface NICs egress only to `<PROXY_IP>/32:3128` while `fw-deny-all-egress` (priority `65534`) blocks everything else.
 - **Cloud NAT + Static IP:** External SaaS egress exits through Cloud NAT on a deterministic static IP for enterprise firewall allowlisting.
 - **Direct Google API Path:** `NO_PROXY=googleapis.com,169.254.169.254,metadata.google.internal` keeps Gemini, Auth Manager, and Google Workspace traffic on Google's internal network rather than hairpinning through the proxy.
 

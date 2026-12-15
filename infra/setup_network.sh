@@ -116,7 +116,7 @@ gcloud compute firewall-rules create fw-allow-proxy-egress \
   --priority=1000 \
   --action=ALLOW \
   --rules=tcp:443,tcp:80,udp:53,tcp:53 \
-  --source-tags=egress-proxy \
+  --target-tags=egress-proxy \
   --destination-ranges=0.0.0.0/0
 
 gcloud compute firewall-rules create fw-deny-all-egress \
@@ -167,6 +167,22 @@ gcloud compute instances create "${PROXY_VM_NAME}" \
   --tags=egress-proxy \
   --metadata="startup-script=${STARTUP_SCRIPT}"
 
+PROXY_IP="$(gcloud compute instances describe "${PROXY_VM_NAME}" \
+  --project="${PROJECT_ID}" \
+  --zone="${ZONE}" \
+  --format='value(networkInterfaces[0].networkIP)')"
+
+# PSC Interface NICs cannot carry GCE tags, so VPC-wide deny-all egress blocks them unless explicitly allowed to the proxy IP.
+gcloud compute firewall-rules create fw-allow-psc-egress-to-proxy \
+  --project="${PROJECT_ID}" \
+  --network="${VPC_NAME}" \
+  --direction=EGRESS \
+  --priority=1000 \
+  --action=ALLOW \
+  --rules=tcp:3128 \
+  --destination-ranges="${PROXY_IP}/32" \
+  --quiet
+
 echo "==> Waiting for Squid to initialize on ${PROXY_VM_NAME}"
 squid_ready=false
 for _ in $(seq 1 24); do
@@ -205,10 +221,6 @@ gcloud storage buckets create "${STAGING_BUCKET}" \
   --uniform-bucket-level-access \
   --public-access-prevention || true
 
-PROXY_IP="$(gcloud compute instances describe "${PROXY_VM_NAME}" \
-  --project="${PROJECT_ID}" \
-  --zone="${ZONE}" \
-  --format='value(networkInterfaces[0].networkIP)')"
 NAT_IP="$(gcloud compute addresses describe "${NAT_IP_NAME}" \
   --project="${PROJECT_ID}" \
   --region="${REGION}" \
